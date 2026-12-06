@@ -39,9 +39,10 @@ public sealed class ItemAction(
     [
         // "Item properties: Toggle mute" - check the id in your action list.
         // Red while the selected items are muted, dark grey-red otherwise.
-        new("mute", "Mute", "40175", State: SelectedItems("ItemMute"), OnColor: "#c53030", OffColor: "#4a2a2a"),
-        new("loop-source", "Loop Source", "40636", State: SelectedItems("ItemLoop"), Icon: "repeat", OnColor: "#3e4a5c", OffColor: "#3e4a5c"),
         new("lock", "Lock", "40687", Icon: "lock-open", IconWhenOn: "lock-closed", State: SelectedItems("ItemLock"), OnColor: "#b82323", OffColor: "#7c5151"),
+        new("loop-source", "Loop Source", "40636", State: SelectedItems("ItemLoop"), Icon: "repeat", OnColor: "#3e4a5c", OffColor: "#3e4a5c"),
+        new("mute", "Mute", "40175", State: SelectedItems("ItemMute"), OnColor: "#c53030", OffColor: "#4a2a2a"),
+        new("phase", "Item Phase", "40181", Icon: "gen_phase_norm", IconWhenOn: "gen_phase_inv", State: SelectedItems("ItemPhase"), OnColor: "#308ac5", OffColor: "#818e97"),
         new("play-all-takes", "Play All Takes", "40437", State: SelectedItems("ItemPlayAllTakes"), OnColor: "#b6c530", OffColor: "#717547"),
         new("fx-chain", "FX Chain", "40638", State: SelectedItems("ItemFXChain"), OnColor: "#b6c530", OffColor: "#717547"),
         // Item settings → Display item ruler: one entry, the mode chosen in "Ruler mode". Lit while all
