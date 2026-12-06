@@ -82,11 +82,7 @@ local function signature()
   return table.concat(parts, "|")
 end
 
--- Volume fader (Macro Deck variable "REAPER: Item volume"): "ItemVolume" is the volume of the
--- loudest selected item in dB ("-" when nothing is selected). The plugin sends "ItemVolumeSet" =
--- "<seq>|<dB>": the loudest one is set to that value and all other selected items move by the same
--- amount (trim, spacing kept). "ItemVolumeCommit" = "<seq>" after the fader was let go makes the
--- whole movement one undo step.
+-- Volume in dB, for the volume fader below.
 local VOL_MIN, VOL_MAX = -60, 12 -- dB; VOL_MIN and below = -inf
 
 local function to_db(v)
@@ -111,27 +107,6 @@ local function loudest()
   return loudestDb, loudestObj, count
 end
 
-local function loudest_db()
-  return (loudest())
-end
-
-local function volume_text()
-  local db = loudest_db()
-  return db and string.format("%.2f", db) or "-"
-end
-
-local function apply_volume(target)
-  local loudest = loudest_db()
-  if not loudest then return end
-  local delta = math.min(target, VOL_MAX) - loudest
-  for i = 0, reaper.CountSelectedMediaItems(0) - 1 do
-    local obj = reaper.GetSelectedMediaItem(0, i)
-    local value = from_db(to_db(reaper.GetMediaItemInfo_Value(obj, "D_VOL")) + delta)
-    reaper.SetMediaItemInfo_Value(obj, "D_VOL", value)
-  end
-  reaper.UpdateArrange()
-end
-
 -- Name for the fader label (Macro Deck variable reaper_item_name): the active take of the loudest
 -- selected item, i.e. the one whose volume the fader shows, plus "(+n)" for the other selected ones.
 -- Empty when nothing is selected.
@@ -146,34 +121,87 @@ local function publish_names()
   publish("ItemName", count > 1 and string.format("%s (+%d)", name, count - 1) or name)
 end
 
-local lastVolSet = reaper.GetExtState(SECTION, "ItemVolumeSet")
-local lastVolCommit = reaper.GetExtState(SECTION, "ItemVolumeCommit")
-local undoPending = false
+-- Faders (Macro Deck variables "REAPER: Item volume / pan"): "Item<Name>" is the value of the
+-- reference item - the loudest selected one, whose name the label variables show ("-" when nothing is
+-- selected). The plugin sends "Item<Name>Set" = "<seq>|<value>": the reference item is set to that
+-- value and all other selected items move by the same amount (spacing kept, each held in the range).
+-- "Item<Name>Commit" = "<seq>" after the fader was let go makes the whole movement one undo step.
+-- To add one: an entry here, plus one in Reaper/VolumeVariables.cs.
+local FADERS = {
+  Volume = { min = VOL_MIN, max = VOL_MAX, fmt = "%.2f", undo = "Item volume", -- dB
+    read = function(i) return to_db(reaper.GetMediaItemInfo_Value(i, "D_VOL")) end,
+    write = function(i, v) reaper.SetMediaItemInfo_Value(i, "D_VOL", from_db(v)) end },
+  -- Pan of the active take, -100 (left) ... +100 (right) %. Items have no pan of their own; empty
+  -- items (no take) are skipped.
+  Pan = { min = -100, max = 100, fmt = "%.1f", undo = "Take pan",
+    read = function(i)
+      local take = reaper.GetActiveTake(i)
+      return take and reaper.GetMediaItemTakeInfo_Value(take, "D_PAN") * 100
+    end,
+    write = function(i, v)
+      local take = reaper.GetActiveTake(i)
+      if take then reaper.SetMediaItemTakeInfo_Value(take, "D_PAN", v / 100) end
+    end },
+}
+
+local function fader_text(f)
+  local _, ref = loudest()
+  local value = ref and f.read(ref)
+  return value and string.format(f.fmt, value) or "-"
+end
+
+local function apply_fader(f, target)
+  local _, ref = loudest()
+  local current = ref and f.read(ref)
+  if not current then return end
+  local delta = target - current
+  for i = 0, reaper.CountSelectedMediaItems(0) - 1 do
+    local obj = reaper.GetSelectedMediaItem(0, i)
+    local value = f.read(obj)
+    if value then f.write(obj, math.max(f.min, math.min(f.max, value + delta))) end
+  end
+  reaper.UpdateArrange()
+end
+
+for name, f in pairs(FADERS) do
+  f.lastSet = reaper.GetExtState(SECTION, "Item" .. name .. "Set")
+  f.lastCommit = reaper.GetExtState(SECTION, "Item" .. name .. "Commit")
+  f.undoPending = false
+end
 
 -- Called on every defer cycle: fader moves must not wait for CHECK_INTERVAL.
-local function handle_volume()
-  local set = reaper.GetExtState(SECTION, "ItemVolumeSet")
-  if set ~= lastVolSet then
-    lastVolSet = set
-    local db = tonumber(set:match("|(.+)$") or "")
-    if db then
-      apply_volume(db)
-      undoPending = true
-      publish("ItemVolume", volume_text())
+local function handle_faders()
+  for name, f in pairs(FADERS) do
+    local key = "Item" .. name
+    local set = reaper.GetExtState(SECTION, key .. "Set")
+    if set ~= f.lastSet then
+      f.lastSet = set
+      local value = tonumber(set:match("|(.+)$") or "")
+      if value then
+        apply_fader(f, value)
+        f.undoPending = true
+        publish(key, fader_text(f))
+      end
     end
-  end
-  local commit = reaper.GetExtState(SECTION, "ItemVolumeCommit")
-  if commit ~= lastVolCommit then
-    lastVolCommit = commit
-    if undoPending then
-      undoPending = false
-      reaper.Undo_OnStateChange2(0, "Item volume (Macro Deck)")
+    local commit = reaper.GetExtState(SECTION, key .. "Commit")
+    if commit ~= f.lastCommit then
+      f.lastCommit = commit
+      if f.undoPending then
+        f.undoPending = false
+        reaper.Undo_OnStateChange2(0, f.undo .. " (Macro Deck)")
+      end
     end
   end
 end
 
+local function publish_faders()
+  for name, f in pairs(FADERS) do
+    publish("Item" .. name, fader_text(f))
+  end
+end
+
 local function update()
-  publish("ItemVolume", volume_text())
+  publish_faders()
   publish_names()
   publish("ItemRuler", common(ruler_mode))
   for key, prop in pairs(ITEM_PROPERTIES) do
@@ -211,7 +239,7 @@ end
 local function loop()
   local now = reaper.time_precise()
   if not plugin_alive(now) then return end -- no defer: the script ends, atexit cleans up
-  handle_volume()
+  handle_faders()
   if now - lastCheck >= CHECK_INTERVAL then
     lastCheck = now
     local sig = signature()
@@ -226,7 +254,9 @@ end
 
 reaper.atexit(function()
   reaper.DeleteExtState(SECTION, "ItemName", false)
-  reaper.DeleteExtState(SECTION, "ItemVolume", false)
+  for name in pairs(FADERS) do
+    reaper.DeleteExtState(SECTION, "Item" .. name, false)
+  end
   reaper.DeleteExtState("ReaperControl", SCRIPT_NAME .. "Running", false)
   reaper.DeleteExtState(SECTION, "ItemRuler", false)
   for key in pairs(ITEM_PROPERTIES) do

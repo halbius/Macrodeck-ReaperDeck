@@ -17,7 +17,7 @@ Steuert REAPER direkt über dessen Web-Interface (HTTP). Keine Tastaturkürzel, 
 ## Projekt
 
 ```
-ReaperControl/
+ReaperDeck/
 ├── Program.cs                     Startet das Plugin, registriert Integration + ReaperConnection
 ├── ReaperIntegration.cs           Actions, Setup-Flow, liest Konfiguration in InitializeAsync
 ├── ConfigFlow/ReaperConfigFlow.cs Setup-Dialog: Host, Port, (erweitert) Login, Resource-Pfad
@@ -41,10 +41,10 @@ dotnet tool install --global MacroDeck.Plugin.Cli --prerelease
 dotnet build
 
 # Ohne Macro Deck, gegen einen Wegwerf-Host:
-macrodeck-plugin run --project ReaperControl.csproj --stub-host
+macrodeck-plugin run --project ReaperDeck.csproj --stub-host
 
 # Gegen das laufende Macro Deck (Developer Mode an, Pairing bestätigen):
-macrodeck-plugin run --project ReaperControl.csproj
+macrodeck-plugin run --project ReaperDeck.csproj
 
 # Paket für die Installation:
 macrodeck-plugin build --output ./artifacts
@@ -78,38 +78,43 @@ Einige Rückmeldungen (Item, Track, Item ruler, Timecode-Formate, Abspielrate) u
 1. Plugin-Einstellungen → *Erweitert*: Resource-Pfad setzen, Haken **Install/update REAPER scripts**, speichern. Die Scripts landen in `<Resource-Pfad>/Scripts/ReaperDeck/` (vorhandene Dateien werden überschrieben – auch nach jedem Plugin-Update so aktualisieren).
 2. REAPER: Actions → Show action list → *New action → Load ReaScript…* → `ReaperDeck_Setup.lua` aus diesem Ordner wählen und ausführen. Es trägt alle Scripts in die Action List ein (`AddRemoveReaScript`). Erneut nötig nur, wenn ein Update ein neues Script mitbringt.
 
-**Kein `__startup.lua` nötig:** Das Plugin startet die Hintergrund-Scripts (ItemState, TrackState, Timecode) selbst, sobald eine Taste oder Kachel ihre Werte braucht, und hält sie mit einem Lebenszeichen am Leben (`ScriptKeeper`): alle 2 s ExtState `ReaperControl/<Name>Heartbeat`. Kommt 10 s lang keins (Macro Deck beendet, 75 s lang keine Taste mehr, die das Script braucht), beendet sich das Script selbst. Jedes Script setzt beim Start `ReaperControl/<Name>Running` und löscht es beim Ende; das Plugin startet nur, wenn das fehlt (und höchstens alle 8 s), damit REAPER nie „Script läuft schon“ fragt.
+**Kein `__startup.lua` nötig:** Das Plugin startet die Hintergrund-Scripts (ItemState, TrackState, Timecode) selbst, sobald eine Taste oder Kachel ihre Werte braucht, und hält sie mit einem Lebenszeichen am Leben (`ScriptKeeper`): alle 2 s ExtState `ReaperDeck/<Name>Heartbeat`. Kommt 10 s lang keins (Macro Deck beendet, 75 s lang keine Taste mehr, die das Script braucht), beendet sich das Script selbst. Jedes Script setzt beim Start `ReaperDeck/<Name>Running` und löscht es beim Ende; das Plugin startet nur, wenn das fehlt (und höchstens alle 8 s), damit REAPER nie „Script läuft schon“ fragt.
 
-Fehlt ein Script in der Action List, steht im Log „… is not in REAPER's action list“. Alte Kopien (z. B. in `Scripts/ReaperControl/`) und alte `dofile`-Zeilen in `__startup.lua` entfernen – sonst laufen zwei Instanzen; das Plugin bevorzugt die Kopie in `ReaperDeck`.
+Fehlt ein Script in der Action List, steht im Log „… is not in REAPER's action list“. Alte Kopien (z. B. in `Scripts/ReaperDeck/`) und alte `dofile`-Zeilen in `__startup.lua` entfernen – sonst laufen zwei Instanzen; das Plugin bevorzugt die Kopie in `ReaperDeck`.
 
 ## Fader (Slider-Widget)
 
-Drei beschreibbare Variablen für Macro Decks Slider-Widget (im Slider als Variable wählen):
+Beschreibbare Variablen für Macro Decks Slider-Widget (im Slider als Variable wählen):
 
 | Variable | Steuert |
 | --- | --- |
 | `reaper_track_volume` – REAPER: Track volume | ausgewählte Tracks |
 | `reaper_item_volume` – REAPER: Item volume | ausgewählte Items |
 | `reaper_volume` – REAPER: Volume (follows context) | Tracks oder Items, je nach zuletzt angeklicktem Bereich (Envelopes: inaktiv) |
+| `reaper_track_pan` – REAPER: Track pan | Pan der ausgewählten Tracks |
+| `reaper_item_pan` – REAPER: Item pan | Pan des aktiven Takes der ausgewählten Items (Items selbst haben kein Pan) |
+| `reaper_pan` – REAPER: Pan (follows context) | Track- oder Take-Pan, je nach zuletzt angeklicktem Bereich |
+| `reaper_track_width` – REAPER: Track width | Width der ausgewählten Tracks (wirkt in REAPER nur im Pan-Modus „Stereo pan“) |
 
-- Bereich −60 … +12 dB in 0,1-dB-Schritten, −60 = −inf. Angezeigt wird der lauteste ausgewählte Track bzw. das lauteste Item; ohne Auswahl ist der Fader inaktiv.
+- Volume: −60 … +12 dB in 0,1-dB-Schritten, −60 = −inf. Pan/Width: −100 … +100 % in 1-%-Schritten (Pan −100 = links). Tracks im Pan-Modus „Dual pan“ werden nicht erfasst. Angezeigt wird der lauteste ausgewählte Track bzw. das lauteste Item; ohne Auswahl ist der Fader inaktiv.
 - **Beschriftung:** Text-Variablen für das *Label* des Sliders (Variablen im Label: `{{ vars.name }}`), z. B. `{{ vars.reaper_track_number }}: {{ vars.reaper_track_name }}`:
   `reaper_track_name`, `reaper_track_number`, `reaper_item_name` (aktiver Take) – jeweils des lautesten ausgewählten, bei mehreren mit „(+n)“, ohne Auswahl leer; `reaper_context` („Track“/„Item“/„Envelope“); `reaper_volume_target` (Name dessen, worauf der Kontext-Fader gerade wirkt).
 - Den Wert zeigt der Slider erst mit seiner Einstellung *Show value* (Standard: aus – Einstellung des Sliders, nicht des Plugins).
-- **Trim:** Der lauteste wird auf den Fader-Wert gesetzt, alle anderen ausgewählten um denselben Betrag verschoben (Abstände bleiben).
+- **Trim:** Der lauteste wird auf den Fader-Wert gesetzt, alle anderen ausgewählten um denselben Betrag verschoben (Abstände bleiben; bei Pan/Width wird jeder an der Bereichsgrenze angehalten). Auch Pan und Width zeigen den Wert des lautesten – passend zu den Namens-Variablen.
 - **Undo:** eine Fader-Bewegung = ein Undo-Schritt, 0,7 s nach dem letzten Wert.
-- Technik: Das Plugin schreibt `ReaperControl/<Track|Item>VolumeSet` = `<Nr>|<dB>`; `ReaperDeck_TrackState.lua` / `ReaperDeck_ItemState.lua` setzen die Lautstärke (`D_VOL`) und veröffentlichen `<Track|Item>Volume`; `…VolumeCommit` setzt den Undo-Punkt. Die Kontext-Variante nutzt `ReaperDeck_Context.lua`. Alle Scripts startet das Plugin selbst.
+- Technik: Das Plugin schreibt `ReaperControl/<Track|Item><Volume|Pan|Width>Set` = `<Nr>|<Wert>`; `ReaperDeck_TrackState.lua` / `ReaperDeck_ItemState.lua` setzen den Wert (`D_VOL`, `D_PAN`, `D_WIDTH`; Item-Pan am aktiven Take) und veröffentlichen `<Track|Item><Volume|Pan|Width>`; `…Commit` setzt den Undo-Punkt. Neuer Fader: ein Eintrag in `FADERS` im Script plus Id/Definition in `Reaper/VolumeVariables.cs`. Die Kontext-Variante nutzt `ReaperDeck_Context.lua`. Alle Scripts startet das Plugin selbst.
+
 
 ## Markerfarbe ohne eigene Farbe
 
-Marker ohne eigene Farbe meldet das Webinterface ohne Farbe. Mit *Use marker color* nehmen „Go to marker“ und „Go to next/previous marker“ dafür die Farbe, in der REAPER sie zeichnet: Theme-Farbe `marker`, gelesen von `ReaperDeck_ThemeColors.lua` (ExtState `ReaperControl/ThemeMarkerColor`). Das Script läuft nur kurz und nur, wenn der Wert fehlt – also einmal nach dem Start von REAPER oder des Plugins (`MarkerMonitor`, höchstens alle 30 s). Ohne Script: `#a00000` (REAPERs Standard-Rot). Nach einem Theme-Wechsel das Script einmal von Hand ausführen.
+Marker ohne eigene Farbe meldet das Webinterface ohne Farbe. Mit *Use marker color* nehmen „Go to marker“ und „Go to next/previous marker“ dafür die Farbe, in der REAPER sie zeichnet: Theme-Farbe `marker`, gelesen von `ReaperDeck_ThemeColors.lua` (ExtState `ReaperDeck/ThemeMarkerColor`). Das Script läuft nur kurz und nur, wenn der Wert fehlt – also einmal nach dem Start von REAPER oder des Plugins (`MarkerMonitor`, höchstens alle 30 s). Ohne Script: `#a00000` (REAPERs Standard-Rot). Nach einem Theme-Wechsel das Script einmal von Hand ausführen.
 
 ## Trigger „REAPER context changed“
 
 Ereignis für Macro Decks Trigger: feuert, wenn der zuletzt angeklickte Bereich in REAPER wechselt – *Tracks* (TCP/Mixer), *Items* oder *Envelopes* (`GetCursorContext2`). Im Trigger den Kontext wählen und z. B. die eingebaute Action *Change folder* daranhängen: ein Trigger pro Kontext und Ordner.
 
 - Feuert erst, wenn der Kontext 300 ms gleich bleibt (schnelles Hin- und Herklicken springt nicht mit), und nur beim Wechsel.
-- Läuft nur, solange mindestens ein Trigger dieses Ereignis nutzt: Dann fragt `ContextMonitor` alle 150 ms `ReaperControl/Context` ab und hält `ReaperDeck_Context.lua` am Leben; ohne Trigger läuft weder das eine noch das andere.
+- Läuft nur, solange mindestens ein Trigger dieses Ereignis nutzt: Dann fragt `ContextMonitor` alle 150 ms `ReaperDeck/Context` ab und hält `ReaperDeck_Context.lua` am Leben; ohne Trigger läuft weder das eine noch das andere.
 - Braucht die installierten Scripts und ein erneutes Ausführen von `ReaperDeck_Setup.lua` (neues Script).
 
 ## Button-Status (an/aus)
@@ -202,7 +207,7 @@ In der Action **„Item“**: Eintrag *Item Ruler* mit Auswahl *Ruler mode* (fr�
 
 Das Ruler-Format ist eine Eigenschaft jedes Items (Zeile `ITEMRULER <modus> 0 0` im Item-Chunk), daher liefern die Actions 42312 … keinen Toggle-Zustand (`-1`). Den Status veröffentlicht stattdessen `ReaperScripts/ReaperDeck_ItemState.lua`:
 
-- ExtState `ReaperControl/ItemRuler` = `1`…`6` (Modus aller ausgewählten Items: 1 Item time, 2 Source time, 3 Item H:M:S:F, 4 Item beats, 5 Item beats minimal, 6 Source time H:M:S:F), `0` (nichts ausgewählt / kein Ruler), `mixed` (unterschiedliche Modi).
+- ExtState `ReaperDeck/ItemRuler` = `1`…`6` (Modus aller ausgewählten Items: 1 Item time, 2 Source time, 3 Item H:M:S:F, 4 Item beats, 5 Item beats minimal, 6 Source time H:M:S:F), `0` (nichts ausgewählt / kein Ruler), `mixed` (unterschiedliche Modi).
 - Leuchtet: der Button, dessen Modus alle ausgewählten Items haben. Läuft das Script nicht, zeigen die Buttons *Unavailable*.
 
 Einrichten: siehe „REAPER-Scripts“ – das Plugin startet das Script selbst.
@@ -218,7 +223,7 @@ Voraussetzungen:
 2. **SWS-Extension** und **cfillion „Apply render preset“** (ReaPack → ReaTeam Scripts) sind installiert.
 3. Scripts installiert und `ReaperDeck_Setup.lua` einmal ausgeführt (siehe „REAPER-Scripts“). **Nicht umbenennen** – das Plugin findet das Script über den Dateinamen in `reaper-kb.ini`.
 
-Ablauf: Das Plugin setzt ExtState `ReaperControl/RenderPreset` = Presetname und startet das Script in derselben Anfrage; das Script wendet das Preset über cfillions Script an und öffnet den Render-Dialog (Action 40015). Liegt cfillions Script woanders, Pfad oben im Lua-Script anpassen.
+Ablauf: Das Plugin setzt ExtState `ReaperDeck/RenderPreset` = Presetname und startet das Script in derselben Anfrage; das Script wendet das Preset über cfillions Script an und öffnet den Render-Dialog (Action 40015). Liegt cfillions Script woanders, Pfad oben im Lua-Script anpassen.
 
 Beschriftung: Die Action liefert den Preset-Namen als Button-Beschriftung. Macro Deck fragt **beim Hinzufügen der Action** zum Button, ob die bereitgestellten Status verwendet werden sollen – bestätigen, dann das Preset wählen; danach trägt der Button den Namen und übernimmt bei einem Preset-Wechsel den neuen. Eine von Hand geänderte Beschriftung bleibt erhalten, solange das Preset gleich bleibt.
 
@@ -269,7 +274,7 @@ Konfiguration: *Format*, *Show playback rate*, *Show record mode*, Rahmen, Hinte
 
 Script `ReaperScripts/ReaperDeck_Timecode.lua`: einrichten siehe „REAPER-Scripts“; das Plugin startet es, solange eine Timecode-Kachel offen ist.
 
-Technik: `TimecodeMonitor` fragt nur, solange eine Timecode-Kachel offen ist, alle 100 ms `TRANSPORT`, `GET/EXTSTATE/ReaperControl/Timecode` und `…/PlayRate` sowie `GET/40252;GET/40076;GET/40253` ab; das Script schreibt die Position in allen Formaten über `format_timestr_pos`.
+Technik: `TimecodeMonitor` fragt nur, solange eine Timecode-Kachel offen ist, alle 100 ms `TRANSPORT`, `GET/EXTSTATE/ReaperDeck/Timecode` und `…/PlayRate` sowie `GET/40252;GET/40076;GET/40253` ab; das Script schreibt die Position in allen Formaten über `format_timestr_pos`.
 
 ## Nächste Schritte
 
