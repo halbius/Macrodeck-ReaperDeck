@@ -43,6 +43,7 @@ public sealed class ItemAction(
         new("loop-source", "Loop Source", "40636", State: SelectedItems("ItemLoop"), Icon: "repeat", OnColor: "#3e4a5c", OffColor: "#3e4a5c"),
         new("mute", "Mute", "40175", State: SelectedItems("ItemMute"), OnColor: "#c53030", OffColor: "#4a2a2a"),
         new("phase", "Item Phase", "40181", Icon: "gen_phase_norm", IconWhenOn: "gen_phase_inv", State: SelectedItems("ItemPhase"), OnColor: "#308ac5", OffColor: "#818e97"),
+        new("reverse", "Item Reverse", "41051", State: SelectedItems("ItemReverse"), OnColor: "#c5307b", OffColor: "#634554"),
         new("play-all-takes", "Play All Takes", "40437", State: SelectedItems("ItemPlayAllTakes"), OnColor: "#b6c530", OffColor: "#717547"),
         new("fx-chain", "FX Chain", "40638", State: SelectedItems("ItemFXChain"), OnColor: "#b6c530", OffColor: "#717547"),
         // Item settings → Display item ruler: one entry, the mode chosen in "Ruler mode". Lit while all

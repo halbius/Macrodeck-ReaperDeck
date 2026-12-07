@@ -3,7 +3,7 @@
   "manifestVersion": 1,
   "id": "de.christianalpen.reaperdeck",
   "name": "ReaperDeck",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Controls REAPER from Macro Deck through REAPER's web interface - no hotkeys, REAPER does not need focus: actions, transport, items, tracks, markers and regions, faders, a timecode tile and more. Unofficial plugin, not affiliated with Cockos.",
   "publisher": {
     "name": "Christian Alpen"

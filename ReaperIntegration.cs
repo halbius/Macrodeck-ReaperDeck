@@ -61,11 +61,11 @@ public sealed class ReaperIntegration : IPluginIntegration, IConfigFlowProvider,
             new MarkerTypeAction(markerFilter, markerMonitor),
             new NextPreviousMarkerAction(connection, markerMonitor, markerFilter,
                 loggerFactory.CreateLogger<NextPreviousMarkerAction>()),
-            new TransportAction(connection, stateMonitor, loggerFactory.CreateLogger<TransportAction>()),
-            new RunCommandAction(connection, stateMonitor, loggerFactory.CreateLogger<RunCommandAction>()),
             new TrackAction(connection, stateMonitor, loggerFactory.CreateLogger<TrackAction>()),
+            new TransportAction(connection, stateMonitor, loggerFactory.CreateLogger<TransportAction>()),
             new ToolbarAction(connection, stateMonitor, loggerFactory.CreateLogger<ToolbarAction>()),
 	        new ViewAction(connection, stateMonitor, loggerFactory.CreateLogger<ViewAction>()),
+            new RunCommandAction(connection, stateMonitor, loggerFactory.CreateLogger<RunCommandAction>()),
             .. FixedCommands.All.Select(c => new FixedCommandAction(c, connection, stateMonitor, fixedLogger))
         ];
     }
