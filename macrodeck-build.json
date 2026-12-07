@@ -55,7 +55,6 @@
   },
   "include": [
     "README.md",
-    "ReaperScripts",
     "Assets/Icons"
   ]
 }

@@ -1,0 +1,67 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "ReaperDeck: Build",
+            "type": "process",
+            "command": "macrodeck-plugin",
+            "args": [
+                "build",
+                "--output",
+                "./artifacts",
+                "--force"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "ReaperDeck: Validate",
+            "type": "process",
+            "command": "macrodeck-plugin",
+            "args": [
+                "validate",
+                "--artifact",
+                "./artifacts/de.christianalpen.reaperdeck-${input:version}.macroDeckPlugin",
+                "--level",
+                "publication"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "ReaperDeck: GitHub Release",
+            "type": "process",
+            "command": "gh",
+            "args": [
+                "release",
+                "create",
+                "v${input:version}",
+                "--title",
+                "ReaperDeck ${input:version}",
+                "--notes",
+                "${input:releaseNotes}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": []
+        }
+    ],
+    "inputs": [
+        {
+            "id": "version",
+            "type": "promptString",
+            "description": "Versionsnummer des Plugins",
+            "default": "1.1.0"
+        },
+        {
+            "id": "releaseNotes",
+            "type": "promptString",
+            "description": "GitHub Release Notes"
+        }
+    ]
+}

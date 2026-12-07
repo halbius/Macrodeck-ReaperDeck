@@ -67,8 +67,7 @@ public sealed class ReaperIntegration : IPluginIntegration, IConfigFlowProvider,
 	        new ViewAction(connection, stateMonitor, loggerFactory.CreateLogger<ViewAction>()),
             new RunCommandAction(connection, stateMonitor, loggerFactory.CreateLogger<RunCommandAction>()),
             .. FixedCommands.All.Select(c => new FixedCommandAction(c, connection, stateMonitor, fixedLogger))
-        ];
-    }
+        ];}
 
     public IReadOnlyList<IActionDefinition> Actions { get; }
 
