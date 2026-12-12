@@ -105,6 +105,32 @@ Beschreibbare Variablen für Macro Decks Slider-Widget (im Slider als Variable w
 - Technik: Das Plugin schreibt `ReaperControl/<Track|Item><Volume|Pan|Width>Set` = `<Nr>|<Wert>`; `ReaperDeck_TrackState.lua` / `ReaperDeck_ItemState.lua` setzen den Wert (`D_VOL`, `D_PAN`, `D_WIDTH`; Item-Pan am aktiven Take) und veröffentlichen `<Track|Item><Volume|Pan|Width>`; `…Commit` setzt den Undo-Punkt. Neuer Fader: ein Eintrag in `FADERS` im Script plus Id/Definition in `Reaper/VolumeVariables.cs`. Die Kontext-Variante nutzt `ReaperDeck_Context.lua`. Alle Scripts startet das Plugin selbst.
 
 
+## Region-Ringe (Gauges-Widget)
+
+Laufzeit einer Region als Ring im Gauges-Widget (Stil *Ring*). Die Variablen sind ein durchsuchbarer Katalog **„REAPER regions“** in Macro Decks Variablenliste: dort die gewünschten Einträge hinzufügen (binden), dann im Gauge als Variable wählen.
+
+| Eintrag | Zeigt |
+| --- | --- |
+| Current region (newest) | die Region am Cursor; bei überlappenden die zuletzt begonnene |
+| Current region (longest) | die Region am Cursor; bei überlappenden die längste |
+| R3: Chorus … | genau diese Region; außerhalb: ihre ganze Länge (Ring voll) |
+
+- Je Eintrag zwei Variablen: **Elapsed** (`reaper_region_current_elapsed`, `…_longest_…`, `reaper_region_3_elapsed`) – Sekunden seit Regionsbeginn, angezeigt als mm:ss; Maximum = Länge der Region, deshalb füllt sich der Ring. Im Gauge *Max* auf 0 (automatisch) lassen. **Name** (`…_name`) – „R3: Chorus“, z. B. als Gauge-Name `{{ vars.reaper_region_current_name }}`.
+- „Current …“ ohne Region am Cursor: inaktiv, Name leer.
+- Feste Regionen hängen an der Regionsnummer (R3): nach Umnummerieren in REAPER neu wählen.
+- Position: Abspielposition beim Abspielen, sonst Edit-Cursor (`MarkerMonitor`, alle 300 ms). Technik: `Reaper/RegionVariables.cs` (Katalog über `IVariableProvider.SupportsCatalog`).
+
+## Widget „REAPER region ring“
+
+Ring(e), die sich füllen, während eine Region läuft – in der Farbe der Region (ohne eigene Farbe: Theme-Farbe für Regionen), innen die verstrichene Zeit (m:ss) und der Name („R3: Chorus“).
+
+- **Mehrere Ringe** (bis 8) in einem Widget, wie beim Gauges-Widget: unter *Rings* mit *Add ring* anlegen, oben auswählen, *Delete* entfernt den gewählten. Die Spaltenzahl richtet sich nach der Kachelform (Logik aus Macro Decks Gauges-Widget übernommen). Widgets von vorher (ein `region` auf oberster Ebene) werden als ein Ring gelesen.
+- **Region** (je Ring): *Current region (newest of overlapping)*, *Current region (longest of overlapping)* oder eine Region aus der Liste. Die Liste wird beim Öffnen der Einstellungen aus REAPER gelesen; ist REAPER nicht erreichbar, bleiben nur die beiden „Current“-Einträge (eine schon gewählte Region bleibt erhalten).
+- Feste Region, Cursor außerhalb: leerer Ring, Zeit = ganze Länge. „Current“ ohne Region am Cursor: „--“ und „No region“.
+- *Style*: *Ring* (voller Kreis ab 12 Uhr) oder *Arc* (Dreiviertelbogen, unten offen – wie beim Gauges-Widget).
+- *Show region name*, Hintergrund-/Textfarbe, Rahmen und Press-Actions (Short/Long Press …) wie beim Timecode-Widget.
+- Technik: `Widgets/RegionRingWidget.cs`. Position von `TimecodeMonitor` (100 ms, `Subscribe(needsScript: false)` – startet ReaperDeck_Timecode.lua nicht), Regionen und Farben von `MarkerMonitor` (300 ms); neu gezeichnet wird alle 100 ms, aber nur bei Änderungen.
+
 ## Markerfarbe ohne eigene Farbe
 
 Marker ohne eigene Farbe meldet das Webinterface ohne Farbe. Mit *Use marker color* nehmen „Go to marker“ und „Go to next/previous marker“ dafür die Farbe, in der REAPER sie zeichnet: Theme-Farbe `marker`, gelesen von `ReaperDeck_ThemeColors.lua` (ExtState `ReaperDeck/ThemeMarkerColor`). Das Script läuft nur kurz und nur, wenn der Wert fehlt – also einmal nach dem Start von REAPER oder des Plugins (`MarkerMonitor`, höchstens alle 30 s). Ohne Script: `#a00000` (REAPERs Standard-Rot). Nach einem Theme-Wechsel das Script einmal von Hand ausführen.

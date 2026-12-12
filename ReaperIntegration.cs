@@ -29,6 +29,8 @@ public sealed class ReaperIntegration : IPluginIntegration, IConfigFlowProvider,
     private readonly TimecodeMonitor _timecode;
     private readonly MarkerFilterState _markerFilter;
     private readonly VolumeVariables _volume;
+    private readonly RegionVariables _regions;
+    private readonly MarkerMonitor _markers;
 
     public ReaperIntegration(
         ReaperConnection connection,
@@ -43,6 +45,8 @@ public sealed class ReaperIntegration : IPluginIntegration, IConfigFlowProvider,
         _markerFilter = markerFilter;
         _logger = loggerFactory.CreateLogger<ReaperIntegration>();
         _volume = new VolumeVariables(connection, stateMonitor, loggerFactory.CreateLogger<VolumeVariables>());
+        _regions = new RegionVariables(markerMonitor);
+        _markers = markerMonitor;
 
         // Read by the host before InitializeAsync: build without I/O.
         var fixedLogger = loggerFactory.CreateLogger<FixedCommandAction>();
@@ -100,8 +104,25 @@ public ValueTask<VariableReading> ReadAsync(string localId, CancellationToken ca
     {
         NavFilteredVariableId => VariableReading.Of(_markerFilter.NavigationFollowsFilter),
         _ when VolumeVariables.Owns(localId) => _volume.Read(localId),
+        _ when RegionVariables.Owns(localId) => _regions.Read(localId),
         _ => VariableReading.Unavailable
     });
+
+// Region play time for the Gauges widget: a browsable catalog ("REAPER regions"), see RegionVariables.
+public bool SupportsCatalog => true;
+
+public string CatalogName => RegionVariables.CatalogName;
+
+public int? CatalogEntryCount => _regions.CatalogEntryCount;
+
+public ValueTask<VariableCatalogPage> DiscoverAsync(
+    VariableCatalogQuery query, CancellationToken cancellationToken = default) =>
+    ValueTask.FromResult(_regions.Discover(query));
+
+public ValueTask<VariableDefinition?> ResolveAsync(string localId, CancellationToken cancellationToken = default) =>
+    ValueTask.FromResult(
+        Variables.FirstOrDefault(v => string.Equals(v.ResolvedId, localId, StringComparison.Ordinal))
+        ?? _regions.Resolve(localId));
 
 // Only called for variables that declare Write (the volume faders).
 public ValueTask<VariableWriteResult> SetValueAsync(
@@ -114,19 +135,24 @@ public ValueTask<VariableWriteResult> SetValueAsync(
 
     public IReadOnlyList<EventDefinition> EventDefinitions { get; } = [ContextMonitor.Definition];
 
-    // ----- Widget types (the "REAPER timecode" tile) -----
+    // ----- Widget types ("REAPER timecode", "REAPER region ring") -----
 
     public string ProviderName => "ReaperDeck";
 
-    public Task InitializeAsync(IWidgetTypeProviderContext context, CancellationToken cancellationToken = default) =>
-        context.RegisterWidgetTypeAsync(TimecodeWidget.Descriptor, cancellationToken);
+    public async Task InitializeAsync(IWidgetTypeProviderContext context, CancellationToken cancellationToken = default)
+    {
+        await context.RegisterWidgetTypeAsync(TimecodeWidget.Descriptor, cancellationToken);
+        await context.RegisterWidgetTypeAsync(RegionRingWidget.Descriptor, cancellationToken);
+    }
 
-    public IReadOnlyList<WidgetTypeDescriptor> GetWidgetTypes() => [TimecodeWidget.Descriptor];
+    public IReadOnlyList<WidgetTypeDescriptor> GetWidgetTypes() => 
+        [TimecodeWidget.Descriptor, RegionRingWidget.Descriptor];
 
     public IReadOnlyList<UiSurfaceDeclaration> Surfaces => TimecodeWidget.Surfaces;
 
-    public Task<IUiSession?> CreateSessionAsync(UiSessionRequest request, CancellationToken cancellationToken) =>
-        Task.FromResult(TimecodeWidget.CreateSession(request.Surface, _timecode));
+    public async Task<IUiSession?> CreateSessionAsync(UiSessionRequest request, CancellationToken cancellationToken) =>
+        TimecodeWidget.CreateSession(request.Surface, _timecode)
+        ?? await RegionRingWidget.CreateSessionAsync(request.Surface, _markers, _timecode, cancellationToken);
 
     public async Task InitializeAsync(IIntegrationContext context)
     {

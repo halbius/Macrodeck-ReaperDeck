@@ -18,6 +18,8 @@ in front. Buttons show live state (playing, muted, locked, current marker, …).
 - **Markers and regions:** jump-to buttons named and colored like in REAPER, next/previous, name filters,
   markers / regions / both, four filter groups, and "set to cursor" (e.g. on Long Press).
 - **Faders:** track/item volume and pan, track width, or whatever was clicked last - for Macro Deck's Slider widget.
+- **Region ring widget:** a ring in the region's color that fills while the current (newest or longest) or a chosen
+  region plays, with the elapsed time inside. The same values are also available as variables for Macro Deck's Gauges widget.
 - **Timecode tile:** the play/edit cursor in any of REAPER's time formats, colored by transport state,
   with playback rate and record mode.
 - **Trigger** "REAPER context changed" (tracks / items / envelopes), e.g. to open the matching folder.
@@ -54,6 +56,8 @@ ticked) and restart REAPER, so the new scripts are used.
   the action provides - that is where labels, colors and icons come from.
 - **Faders:** in the Slider widget choose a *REAPER: … volume / pan / width* variable, switch on *Show value*, and use
   variables in the label, e.g. `{{ vars.reaper_track_number }}: {{ vars.reaper_track_name }}`.
+- **Region rings:** in Macro Deck's variable list open *REAPER regions*, add the entries you want, then pick
+  the *elapsed* variable in a Gauges widget (style Ring, Max 0 = automatic).
 - **Go to + set on one button:** set up *Short Press* with "Go to marker", copy the block to *Long Press*
   and switch only *On press* to *Set it to the cursor*.
 

@@ -57,6 +57,7 @@ public sealed class TimecodeMonitor(ReaperConnection connection, ScriptKeeper sc
     private static readonly TimeSpan IdleInterval = TimeSpan.FromMilliseconds(500);
 
     private int _subscribers;
+    private int _scriptSubscribers;
     private bool _reachable = true;
 
     /// <summary>The last known position, or null when REAPER is not reachable.</summary>
@@ -72,10 +73,17 @@ public sealed class TimecodeMonitor(ReaperConnection connection, ScriptKeeper sc
     public event EventHandler? Changed;
 
     /// <summary>Keeps the monitor polling while the returned handle is not disposed.</summary>
-    public IDisposable Subscribe()
+    /// <param name="needsScript">Also keep ReaperDeck_Timecode.lua running (extra formats, play rate).
+    /// The region ring only needs the position and does without.</param>
+    public IDisposable Subscribe(bool needsScript = true)
     {
         Interlocked.Increment(ref _subscribers);
-        return new Subscription(this);
+        if (needsScript)
+        {
+            Interlocked.Increment(ref _scriptSubscribers);
+        }
+
+        return new Subscription(this, needsScript);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -110,7 +118,10 @@ public sealed class TimecodeMonitor(ReaperConnection connection, ScriptKeeper sc
         }
 
         // Formats beyond the transport ones and the playback rate come from ReaperDeck_Timecode.lua.
-        scripts.NeedKey(ExtStateKey);
+        if (Volatile.Read(ref _scriptSubscribers) > 0)
+        {
+            scripts.NeedKey(ExtStateKey);
+        }
 
         TimecodeSnapshot? next;
         try
@@ -181,7 +192,7 @@ public sealed class TimecodeMonitor(ReaperConnection connection, ScriptKeeper sc
         && a.ScriptFormats.Count == b.ScriptFormats.Count
         && a.ScriptFormats.All(kv => b.ScriptFormats.TryGetValue(kv.Key, out var v) && v == kv.Value);
 
-    private sealed class Subscription(TimecodeMonitor monitor) : IDisposable
+    private sealed class Subscription(TimecodeMonitor monitor, bool needsScript) : IDisposable
     {
         private int _disposed;
 
@@ -190,6 +201,10 @@ public sealed class TimecodeMonitor(ReaperConnection connection, ScriptKeeper sc
             if (Interlocked.Exchange(ref _disposed, 1) == 0)
             {
                 Interlocked.Decrement(ref monitor._subscribers);
+                if (needsScript)
+                {
+                    Interlocked.Decrement(ref monitor._scriptSubscribers);
+                }
             }
         }
     }
