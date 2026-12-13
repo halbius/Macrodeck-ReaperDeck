@@ -43,6 +43,34 @@ Relevante Docs: https://docs.macro-deck.app/ui/components/chart/ · https://docs
 
 Die Umsetzung erfolgt in einer eigenen Claude-Code-Session auf Christians Rechner (lokaler Stand ist teils neuer als das GitHub-Repo).
 
+## Idee: Loudness-Radar (Stand 13.12.2026)
+
+Vorbild: RTW „Radar Display SW20005“ (Lizenz für TouchMonitor TM7/TM9). RTW beschreibt sie nur knapp als kreisförmige Lautheitsanzeige bzw. Verlaufsgraph für Momentary-Werte und deren Verlauf. Geplant ist das gängige Radar-Prinzip:
+
+- Short-term-Verlauf radial aufgetragen, ein umlaufender Zeiger (z. B. 4 min pro Umlauf)
+- außen ein Momentary-Ring
+- in der Mitte der Integrated-Wert (LUFS-I)
+
+### Umsetzung als eigenes Widget (nicht nur ein Ring-Widget)
+
+Mehrere Macro-Deck-UI-Elemente werden mit `ui.layer` übereinandergelegt:
+
+1. **Skala:** statische `ui.shape`-Pfade (Kreise, z. B. bei −23 LUFS als Zielwert-Ring).
+2. **Verlauf:** `ui.shape` mit Pfad. Das Plugin rechnet den LUFS-S-Verlauf in Polarkoordinaten um und gibt ihn als Polygon aus. Die Pfad-Koordinaten liegen in einer Einheitsbox 0..1, erlaubt sind nur absolute Befehle (M, L, H, V, C, Q, A, Z). Eine Form hat nur eine Füllfarbe (`#rrggbb`, Verläufe sind nicht dokumentiert). Für die Farbzonen (unter Ziel, im Ziel, drüber) braucht es deshalb je einen eigenen Pfad, also z. B. drei Pfade.
+3. **Momentary-Ring:** `ui.gauge` mit `StartAngle = 0` und `EndAngle = 360`, `Level` (0..1) über `UiValue.From(...)` gebunden. `LevelColor` ändert sich je nach Zone.
+4. **Zeiger:** ein Linienpfad oder `ui.transform` (Drehung um einen Pivot).
+5. **Mitte:** `ui.text` mit LUFS-I.
+
+### Zuerst klären (Prototyp)
+
+- **Pfad live aktualisieren:** Für `Color` sind Laufzeit-Updates dokumentiert (`set-properties`-Patch), für `Path` nicht. Ob sich `Path` an einen `UiValue` binden oder zur Laufzeit patchen lässt, ist die entscheidende Frage.
+- **Last:** Grenzen für Leistung und Punktzahl sind nicht dokumentiert. Startwert: 1 Punkt pro Sekunde (240 Punkte bei 4 min pro Umlauf), den Pfad 2–4× pro Sekunde neu senden. Vor allem auf den Handy-Clients prüfen.
+- **Seitenverhältnis:** Der Pfad dehnt sich mit der Box. Damit der Radar rund bleibt, das Widget quadratisch halten (z. B. 2×2).
+
+Erster Schritt: ein quadratisches Test-Widget mit einem einzigen Pfad, den das Plugin laufend ändert. Läuft das flüssig, ist der Rest vor allem Fleißarbeit.
+
+Docs: https://docs.macro-deck.app/ui/components/shape/ · https://docs.macro-deck.app/ui/components/gauge/ · https://docs.macro-deck.app/ui/components/transform/ · https://docs.macro-deck.app/ui/components/stack-and-layer/
+
 ## Script (aktuelle Fassung)
 
 ```lua
