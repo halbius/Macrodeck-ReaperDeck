@@ -1,7 +1,7 @@
 namespace ReaperControl.Reaper;
 
 /// <summary>
-/// The Lua scripts that come with the plugin (folder ReaperScripts in the package) and where they go
+/// The Lua scripts that come with the plugin (embedded in the DLL from folder ReaperScripts) and where they go
 /// in REAPER: &lt;resource path&gt;/Scripts/ReaperDeck.
 /// </summary>
 public static class ReaperScriptFiles
@@ -30,39 +30,43 @@ public static class ReaperScriptFiles
         _ => null
     };
 
-    /// <summary>The folder with the bundled scripts: next to the plugin (dev run) or at the package root.</summary>
-    public static string? SourceFolder()
-    {
-        string[] candidates =
-        [
-            Path.Combine(AppContext.BaseDirectory, "ReaperScripts"),
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "ReaperScripts"))
-        ];
-        return candidates.FirstOrDefault(Directory.Exists);
-    }
+    /// <summary>
+    /// Prefix of the embedded resources (LogicalName in ReaperDeck.csproj). The scripts live inside the
+    /// DLL because the Macro Deck Store does not accept .lua files in a plugin package.
+    /// </summary>
+    private const string ResourcePrefix = "ReaperScripts/";
 
     public static string TargetFolder(string resourcePath) =>
         Path.Combine(resourcePath, "Scripts", InstallFolder);
 
-    /// <summary>Copies all bundled scripts into REAPER's Scripts folder, overwriting older copies.</summary>
-    /// <returns>The copied file names.</returns>
-    /// <exception cref="DirectoryNotFoundException">The bundled scripts were not found.</exception>
+    /// <summary>Writes all bundled scripts into REAPER's Scripts folder, overwriting older copies.</summary>
+    /// <returns>The written file names.</returns>
+    /// <exception cref="IOException">No scripts are embedded, or writing failed.</exception>
     public static IReadOnlyList<string> Install(string resourcePath)
     {
-        var source = SourceFolder()
-                     ?? throw new DirectoryNotFoundException("The plugin's ReaperScripts folder was not found.");
+        var assembly = typeof(ReaperScriptFiles).Assembly;
+        var resources = assembly.GetManifestResourceNames()
+            .Where(n => n.StartsWith(ResourcePrefix, StringComparison.Ordinal)
+                        && n.EndsWith(".lua", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (resources.Count == 0)
+            throw new IOException("The plugin contains no REAPER scripts.");
+
         var target = TargetFolder(resourcePath);
         Directory.CreateDirectory(target);
 
-        var copied = new List<string>();
-        foreach (var file in Directory.GetFiles(source, "*.lua"))
+        var written = new List<string>();
+        foreach (var resource in resources)
         {
-            var name = Path.GetFileName(file);
-            File.Copy(file, Path.Combine(target, name), overwrite: true);
-            copied.Add(name);
+            var name = resource[ResourcePrefix.Length..];
+            using var input = assembly.GetManifestResourceStream(resource)
+                              ?? throw new IOException($"Embedded script {name} could not be read.");
+            using var output = File.Create(Path.Combine(target, name));
+            input.CopyTo(output);
+            written.Add(name);
         }
 
-        return copied;
+        return written;
     }
 }
 

@@ -103,11 +103,7 @@ local function signature()
   return table.concat(parts, "|")
 end
 
--- Volume fader (Macro Deck variable "REAPER: Track volume"): "TrackVolume" is the volume of the
--- loudest selected track in dB ("-" when nothing is selected). The plugin sends "TrackVolumeSet" =
--- "<seq>|<dB>": the loudest one is set to that value and all other selected tracks move by the same
--- amount (trim, spacing kept). "TrackVolumeCommit" = "<seq>" after the fader was let go makes the
--- whole movement one undo step.
+-- Volume in dB, for the volume fader below.
 local VOL_MIN, VOL_MAX = -60, 12 -- dB; VOL_MIN and below = -inf
 
 local function to_db(v)
@@ -132,26 +128,6 @@ local function loudest()
   return loudestDb, loudestObj, count
 end
 
-local function loudest_db()
-  return (loudest())
-end
-
-local function volume_text()
-  local db = loudest_db()
-  return db and string.format("%.2f", db) or "-"
-end
-
-local function apply_volume(target)
-  local loudest = loudest_db()
-  if not loudest then return end
-  local delta = math.min(target, VOL_MAX) - loudest
-  for i = 0, reaper.CountSelectedTracks(0) - 1 do
-    local obj = reaper.GetSelectedTrack(0, i)
-    local value = from_db(to_db(reaper.GetMediaTrackInfo_Value(obj, "D_VOL")) + delta)
-    reaper.SetMediaTrackInfo_Value(obj, "D_VOL", value)
-  end
-end
-
 -- Names for the fader label (Macro Deck variables reaper_track_name / reaper_track_number): the loudest
 -- selected track, i.e. the one whose volume the fader shows, plus "(+n)" for the other selected ones.
 -- Empty when nothing is selected.
@@ -167,34 +143,83 @@ local function publish_names()
   publish("TrackNumber", tostring(math.floor(reaper.GetMediaTrackInfo_Value(track, "IP_TRACKNUMBER"))))
 end
 
-local lastVolSet = reaper.GetExtState(SECTION, "TrackVolumeSet")
-local lastVolCommit = reaper.GetExtState(SECTION, "TrackVolumeCommit")
-local undoPending = false
+-- Faders (Macro Deck variables "REAPER: Track volume / pan / width"): "Track<Name>" is the value of the
+-- reference track - the loudest selected one, whose name the label variables show ("-" when nothing is
+-- selected). The plugin sends "Track<Name>Set" = "<seq>|<value>": the reference track is set to that
+-- value and all other selected tracks move by the same amount (spacing kept, each held in the range).
+-- "Track<Name>Commit" = "<seq>" after the fader was let go makes the whole movement one undo step.
+-- To add one: an entry here, plus one in Reaper/VolumeVariables.cs.
+local FADERS = {
+  Volume = { min = VOL_MIN, max = VOL_MAX, fmt = "%.2f", undo = "Track volume", -- dB
+    read = function(t) return to_db(reaper.GetMediaTrackInfo_Value(t, "D_VOL")) end,
+    write = function(t, v) reaper.SetMediaTrackInfo_Value(t, "D_VOL", from_db(v)) end },
+  -- -100 (left) ... +100 (right) %. Tracks in "dual pan" mode have separate L/R values: not covered.
+  Pan = { min = -100, max = 100, fmt = "%.1f", undo = "Track pan",
+    read = function(t) return reaper.GetMediaTrackInfo_Value(t, "D_PAN") * 100 end,
+    write = function(t, v) reaper.SetMediaTrackInfo_Value(t, "D_PAN", v / 100) end },
+  -- -100 ... +100 %; REAPER uses it only in the pan mode "Stereo pan".
+  Width = { min = -100, max = 100, fmt = "%.1f", undo = "Track width",
+    read = function(t) return reaper.GetMediaTrackInfo_Value(t, "D_WIDTH") * 100 end,
+    write = function(t, v) reaper.SetMediaTrackInfo_Value(t, "D_WIDTH", v / 100) end },
+}
+
+local function fader_text(f)
+  local _, ref = loudest()
+  local value = ref and f.read(ref)
+  return value and string.format(f.fmt, value) or "-"
+end
+
+local function apply_fader(f, target)
+  local _, ref = loudest()
+  local current = ref and f.read(ref)
+  if not current then return end
+  local delta = target - current
+  for i = 0, reaper.CountSelectedTracks(0) - 1 do
+    local obj = reaper.GetSelectedTrack(0, i)
+    local value = f.read(obj)
+    if value then f.write(obj, math.max(f.min, math.min(f.max, value + delta))) end
+  end
+end
+
+for name, f in pairs(FADERS) do
+  f.lastSet = reaper.GetExtState(SECTION, "Track" .. name .. "Set")
+  f.lastCommit = reaper.GetExtState(SECTION, "Track" .. name .. "Commit")
+  f.undoPending = false
+end
 
 -- Called on every defer cycle: fader moves must not wait for CHECK_INTERVAL.
-local function handle_volume()
-  local set = reaper.GetExtState(SECTION, "TrackVolumeSet")
-  if set ~= lastVolSet then
-    lastVolSet = set
-    local db = tonumber(set:match("|(.+)$") or "")
-    if db then
-      apply_volume(db)
-      undoPending = true
-      publish("TrackVolume", volume_text())
+local function handle_faders()
+  for name, f in pairs(FADERS) do
+    local key = "Track" .. name
+    local set = reaper.GetExtState(SECTION, key .. "Set")
+    if set ~= f.lastSet then
+      f.lastSet = set
+      local value = tonumber(set:match("|(.+)$") or "")
+      if value then
+        apply_fader(f, value)
+        f.undoPending = true
+        publish(key, fader_text(f))
+      end
     end
-  end
-  local commit = reaper.GetExtState(SECTION, "TrackVolumeCommit")
-  if commit ~= lastVolCommit then
-    lastVolCommit = commit
-    if undoPending then
-      undoPending = false
-      reaper.Undo_OnStateChange2(0, "Track volume (Macro Deck)")
+    local commit = reaper.GetExtState(SECTION, key .. "Commit")
+    if commit ~= f.lastCommit then
+      f.lastCommit = commit
+      if f.undoPending then
+        f.undoPending = false
+        reaper.Undo_OnStateChange2(0, f.undo .. " (Macro Deck)")
+      end
     end
   end
 end
 
+local function publish_faders()
+  for name, f in pairs(FADERS) do
+    publish("Track" .. name, fader_text(f))
+  end
+end
+
 local function update()
-  publish("TrackVolume", volume_text())
+  publish_faders()
   publish_names()
   for key, prop in pairs(TRACK_PROPERTIES) do
     publish(key, common(function(track)
@@ -232,7 +257,7 @@ end
 local function loop()
   local now = reaper.time_precise()
   if not plugin_alive(now) then return end -- no defer: the script ends, atexit cleans up
-  handle_volume()
+  handle_faders()
   if now - lastCheck >= CHECK_INTERVAL then
     lastCheck = now
     local sig = signature()
@@ -248,7 +273,9 @@ end
 reaper.atexit(function()
   reaper.DeleteExtState(SECTION, "TrackName", false)
   reaper.DeleteExtState(SECTION, "TrackNumber", false)
-  reaper.DeleteExtState(SECTION, "TrackVolume", false)
+  for name in pairs(FADERS) do
+    reaper.DeleteExtState(SECTION, "Track" .. name, false)
+  end
   reaper.DeleteExtState("ReaperControl", SCRIPT_NAME .. "Running", false)
   for key in pairs(TRACK_PROPERTIES) do
     reaper.DeleteExtState(SECTION, key, false)

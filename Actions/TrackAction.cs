@@ -56,6 +56,8 @@ public sealed class TrackAction(
                 new("lock-items", "Lock Track Items", "43696", SelectedTracks("TrackLockItems")),
             ]),
         new("phase", "Track Phase", "40282", Icon: "gen_phase_norm", IconWhenOn: "gen_phase_inv", State: SelectedTracks("TrackPhase"), OnColor: "#308ac5", OffColor: "#818e97"),
+        new("track-fx", "Track FX", "40291", State: SelectedTracks("TrackFX"), OnColor: "#308ac5", OffColor: "#818e97"),
+        new("track-input-fx", "Track Input FX", "40844", State: SelectedTracks("TrackInputFX"), OnColor: "#308ac5", OffColor: "#818e97"),
 
     ];
 

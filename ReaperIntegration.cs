@@ -49,6 +49,8 @@ public sealed class ReaperIntegration : IPluginIntegration, IConfigFlowProvider,
         var markerLogger = loggerFactory.CreateLogger<MarkerButtonAction>();
         Actions =
         [
+	        new AutomationItemAction(connection, stateMonitor, loggerFactory.CreateLogger<AutomationItemAction>()),
+	        new EnvelopeAction(connection, stateMonitor, loggerFactory.CreateLogger<EnvelopeAction>()),
 	        new FxAction(connection, stateMonitor, loggerFactory.CreateLogger<FxAction>()),
 	        new InsertAction(connection, stateMonitor, loggerFactory.CreateLogger<InsertAction>()),
             new ItemAction(connection, stateMonitor, loggerFactory.CreateLogger<ItemAction>()),
@@ -59,14 +61,13 @@ public sealed class ReaperIntegration : IPluginIntegration, IConfigFlowProvider,
             new MarkerTypeAction(markerFilter, markerMonitor),
             new NextPreviousMarkerAction(connection, markerMonitor, markerFilter,
                 loggerFactory.CreateLogger<NextPreviousMarkerAction>()),
-            new TransportAction(connection, stateMonitor, loggerFactory.CreateLogger<TransportAction>()),
-            new RunCommandAction(connection, stateMonitor, loggerFactory.CreateLogger<RunCommandAction>()),
             new TrackAction(connection, stateMonitor, loggerFactory.CreateLogger<TrackAction>()),
+            new TransportAction(connection, stateMonitor, loggerFactory.CreateLogger<TransportAction>()),
             new ToolbarAction(connection, stateMonitor, loggerFactory.CreateLogger<ToolbarAction>()),
 	        new ViewAction(connection, stateMonitor, loggerFactory.CreateLogger<ViewAction>()),
+            new RunCommandAction(connection, stateMonitor, loggerFactory.CreateLogger<RunCommandAction>()),
             .. FixedCommands.All.Select(c => new FixedCommandAction(c, connection, stateMonitor, fixedLogger))
-        ];
-    }
+        ];}
 
     public IReadOnlyList<IActionDefinition> Actions { get; }
 
