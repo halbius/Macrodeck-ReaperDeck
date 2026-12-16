@@ -44,12 +44,15 @@ internal sealed class ReaperConfigFlow : IConfigFlow
         }
 
         var resourcePath = Values.Get(input, ResourcePathField);
-        if (resourcePath is not null && !File.Exists(Path.Combine(resourcePath, "reaper-kb.ini")))
+        // reaper.ini is always there; reaper-kb.ini only once actions or scripts were added (a fresh
+        // REAPER has none - ReaperDeck_Setup.lua creates it), so it is not a sign of the right folder.
+        if (resourcePath is not null && !File.Exists(Path.Combine(resourcePath, "reaper.ini")))
         {
-            return ConfigFlowResult.Error(BuildStep(), "reaper-kb.ini not found in this folder.",
+            return ConfigFlowResult.Error(BuildStep(), "This is not REAPER's resource path (no reaper.ini in it).",
                 new Dictionary<string, LocalizedText>
                 {
-                    [ResourcePathField] = "Options → Show REAPER resource path in explorer/finder"
+                    [ResourcePathField] = "Options → Show REAPER resource path in explorer/finder " +
+                                          "(Linux: usually ~/.config/REAPER)"
                 });
         }
 
@@ -117,7 +120,8 @@ internal sealed class ReaperConfigFlow : IConfigFlow
                 "Only if access control is set for the web interface in REAPER."),
             ActionParameter.Password(PasswordField, "Password"),
             ActionParameter.Folder(ResourcePathField, "REAPER resource path",
-                "Folder containing reaper-kb.ini. Lets you pick custom actions and scripts by name. " +
+                "REAPER's resource path (Options → Show REAPER resource path). Lets you pick custom actions " +
+                "and scripts by name and install the plugin's scripts. " +
                 "Only works if REAPER runs on this computer."),
             ActionParameter.Toggle(InstallScriptsField, "Install/update REAPER scripts",
                 "Copies the plugin's Lua scripts to Scripts/" + ReaperScriptFiles.InstallFolder +

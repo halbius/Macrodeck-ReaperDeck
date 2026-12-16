@@ -2,6 +2,20 @@
     "version": "2.0.0",
     "tasks": [
         {
+            "label": "ReaperDeck: Run",
+            "type": "process",
+            "command": "macrodeck-plugin",
+            "args": [
+                "run",
+                "--project",
+                "ReaperDeck.csproj"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": []
+        },
+        {
             "label": "ReaperDeck: Build",
             "type": "process",
             "command": "macrodeck-plugin",

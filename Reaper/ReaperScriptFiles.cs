@@ -16,6 +16,7 @@ public static class ReaperScriptFiles
         new("TrackState", "ReaperDeck_TrackState.lua"),
         new("Timecode", "ReaperDeck_Timecode.lua"),
         new("Context", "ReaperDeck_Context.lua"),
+        new("Loudness", "ReaperDeck_Loudness.lua"),
     ];
 
     /// <summary>
@@ -27,6 +28,7 @@ public static class ReaperScriptFiles
         _ when key.StartsWith("Track", StringComparison.Ordinal) => Background[1],
         "Timecode" or "PlayRate" => Background[2],
         "Context" => Background[3],
+        "Loudness" => Background[4],
         _ => null
     };
 

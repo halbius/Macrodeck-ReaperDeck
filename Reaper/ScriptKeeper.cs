@@ -32,17 +32,21 @@ public sealed class ScriptKeeper(ReaperConnection connection, ILogger<ScriptKeep
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(8);
 
-    private readonly ConcurrentDictionary<string, long> _lastWanted = new();
+    // Per script: needed until this time (Environment.TickCount64).
+    private readonly ConcurrentDictionary<string, long> _wantedUntil = new();
     private readonly Dictionary<string, long> _lastLaunch = [];
     private readonly HashSet<string> _warnedMissing = [];
     private long _beat;
 
     /// <summary>Someone needs ExtState "ReaperControl"/<paramref name="key" />: keep its script running.</summary>
-    public void NeedKey(string key)
+    /// <param name="keepAlive">How long this need lasts; default <see cref="KeepAlive" />. Callers that ask
+    /// continuously (the loudness widget) pass a short time, so the script ends soon after they stop.</param>
+    public void NeedKey(string key, TimeSpan? keepAlive = null)
     {
         if (ReaperScriptFiles.ForKey(key) is { } script)
         {
-            _lastWanted[script.Name] = Environment.TickCount64;
+            var until = Environment.TickCount64 + (long)(keepAlive ?? KeepAlive).TotalMilliseconds;
+            _wantedUntil.AddOrUpdate(script.Name, until, (_, current) => Math.Max(current, until));
         }
     }
 
@@ -79,7 +83,7 @@ public sealed class ScriptKeeper(ReaperConnection connection, ILogger<ScriptKeep
 
         var now = Environment.TickCount64;
         var needed = ReaperScriptFiles.Background
-            .Where(s => _lastWanted.TryGetValue(s.Name, out var t) && now - t < KeepAlive.TotalMilliseconds)
+            .Where(s => _wantedUntil.TryGetValue(s.Name, out var until) && now < until)
             .ToList();
         if (needed.Count == 0)
         {

@@ -12,6 +12,7 @@ local SCRIPTS = {
   "ReaperDeck_TrackState.lua",
   "ReaperDeck_Timecode.lua",
   "ReaperDeck_Context.lua",
+  "ReaperDeck_Loudness.lua",
   "ReaperDeck_ThemeColors.lua",
   "ReaperDeck_SetMarker.lua",
   "ReaperDeck_LoadRenderPreset.lua",

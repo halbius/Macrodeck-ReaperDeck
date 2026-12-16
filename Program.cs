@@ -33,6 +33,10 @@ builder.Services.AddSingleton<MarkerFilterState>();
 builder.Services.AddSingleton<TimecodeMonitor>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<TimecodeMonitor>());
 
+// Master loudness for the loudness widget and variables (polls only while one of them is used).
+builder.Services.AddSingleton<LoudnessMonitor>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<LoudnessMonitor>());
+
 // Event "REAPER context changed" (tracks / items / envelopes) - polls only while a trigger uses it.
 builder.Services.AddSingleton<ContextMonitor>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ContextMonitor>());
